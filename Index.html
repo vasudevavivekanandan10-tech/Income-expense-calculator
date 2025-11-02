@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Income Expense Calculator — Extended</title>
+  <meta name="description" content="Extended Income Expense Calculator with charts, CSV, search, sort, date filters, dark mode" />
+  <!-- Tailwind CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    /* dark-mode helper */
+    .dark-toggle { transition: background .2s }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+  <div class="max-w-6xl mx-auto p-6">
+    <header class="flex items-center justify-between mb-6">
+      <div>
+        <h1 class="text-2xl font-semibold">Income & Expense — Extended</h1>
+        <p class="text-sm text-slate-500">Charts • CSV import/export • Search & sort • Date filters • Dark mode</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <label class="flex items-center gap-2 text-sm text-slate-600">
+          <input id="dark-toggle" type="checkbox" class="dark-toggle"> Dark
+        </label>
+        <div class="text-sm text-slate-500">Storage: <span id="storage-status">—</span></div>
+      </div>
+    </header>
+
+    <main class="grid lg:grid-cols-3 gap-6">
+      <!-- Left: Form & Controls -->
+      <section class="lg:col-span-1 space-y-4">
+        <div class="card p-4 rounded-lg shadow">
+          <form id="entry-form" onsubmit="return false;" class="space-y-3">
+            <div>
+              <label class="text-sm text-slate-600">Description</label>
+              <input id="description" class="mt-1 w-full rounded border px-3 py-2" required>
+            </div>
+            <div>
+              <label class="text-sm text-slate-600">Amount (₹)</label>
+              <input id="amount" type="number" step="0.01" min="0" class="mt-1 w-full rounded border px-3 py-2" required>
+            </div>
+            <div>
+              <label class="text-sm text-slate-600">Category (optional)</label>
+              <input id="category" class="mt-1 w-full rounded border px-3 py-2" placeholder="e.g., Food, Salary">
+            </div>
+            <div>
+              <label class="text-sm text-slate-600">Type</label>
+              <div class="mt-1 flex gap-3">
+                <label class="inline-flex items-center gap-2"><input type="radio" name="type" value="income" checked> Income</label>
+                <label class="inline-flex items-center gap-2"><input type="radio" name="type" value="expense"> Expense</label>
+              </div>
+            </div>
+            <div class="flex gap-2">
+              <button id="submit-btn" class="px-3 py-2 bg-indigo-600 text-white rounded">Add Entry</button>
+              <button id="reset-btn" type="button" class="px-3 py-2 border rounded">Reset</button>
+              <button id="export-btn" type="button" class="px-3 py-2 border rounded ml-auto">Export CSV</button>
+            </div>
+            <div>
+              <label class="text-sm text-slate-600">Import CSV</label>
+              <input id="csv-input" type="file" accept="text/csv" class="mt-1">
+            </div>
+          </form>
+        </div>
+
+        <div class="card p-4 rounded-lg shadow">
+          <h3 class="text-sm font-semibold mb-2">Filters</h3>
+          <div class="space-y-2">
+            <div class="flex gap-2 items-center">
+              <input id="filter-all" type="radio" name="filter" value="all" checked>
+              <label for="filter-all" class="text-sm">All</label>
+              <input id="filter-income" type="radio" name="filter" value="income" class="ml-3">
+              <label for="filter-income" class="text-sm">Income</label>
+              <input id="filter-expense" type="radio" name="filter" value="expense" class="ml-3">
+              <label for="filter-expense" class="text-sm">Expense</label>
+            </div>
+
+            <div class="flex gap-2 items-center">
+              <label class="text-sm text-slate-600">Quick Date</label>
+              <select id="quick-date" class="ml-2 rounded border px-2 py-1 text-sm">
+                <option value="all">All time</option>
+                <option value="30">Last 30 days</option>
+                <option value="365">Last 365 days</option>
+                <option value="this-month">This month</option>
+              </select>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <input id="from-date" type="date" class="rounded border px-2 py-1 text-sm">
+              <input id="to-date" type="date" class="rounded border px-2 py-1 text-sm">
+            </div>
+
+            <div>
+              <label class="text-sm text-slate-600">Search</label>
+              <input id="search" placeholder="search description or category" class="mt-1 w-full rounded border px-3 py-2 text-sm">
+            </div>
+
+            <div>
+              <label class="text-sm text-slate-600">Sort</label>
+              <select id="sort" class="mt-1 w-full rounded border px-3 py-2 text-sm">
+                <option value="newest">Newest</option>
+                <option value="oldest">Oldest</option>
+                <option value="amount-high">Amount: High → Low</option>
+                <option value="amount-low">Amount: Low → High</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Middle: Chart -->
+      <section class="lg:col-span-2 space-y-4">
+        <div class="card p-4 rounded-lg shadow">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-lg font-semibold">Overview</h3>
+            <div class="text-sm text-slate-500">Net: <span id="net-balance">₹0.00</span></div>
+          </div>
+          <canvas id="overview-chart" height="120"></canvas>
+        </div>
+
+        <div class="card p-4 rounded-lg shadow">
+          <div class="flex items-center justify-between mb-3">
+            <h3 class="text-lg font-semibold">Entries <span class="text-sm text-slate-500">(<span id="count">0</span>)</span></h3>
+            <div class="text-sm text-slate-500">Total Income: <span id="total-income">₹0.00</span> • Total Expense: <span id="total-expense">₹0.00</span></div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+              <thead class="text-slate-600">
+                <tr>
+                  <th class="p-2">When</th>
+                  <th class="p-2">Description</th>
+                  <th class="p-2">Category</th>
+                  <th class="p-2">Type</th>
+                  <th class="p-2 text-right">Amount</th>
+                  <th class="p-2">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="entry-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // Storage key
+    const STORAGE_KEY = 'iec_entries_extended_v1';
+
+    // Elements
+    const descInput = document.getElementById('description');
+    const amountInput = document.getElementById('amount');
+    const categoryInput = document.getElementById('category');
+    const submitBtn = document.getElementById('submit-btn');
+    const resetBtn = document.getElementById('reset-btn');
+    const csvInput = document.getElementById('csv-input');
+    const exportBtn = document.getElementById('export-btn');
+
+    const totalIncomeEl = document.getElementById('total-income');
+    const totalExpenseEl = document.getElementById('total-expense');
+    const netBalanceEl = document.getElementById('net-balance');
+    const countEl = document.getElementById('count');
+    const storageStatus = document.getElementById('storage-status');
+    const tableBody = document.getElementById('entry-table-body');
+
+    // Filters & controls
+    const filterRadios = document.querySelectorAll('input[name="filter"]');
+    const quickDate = document.getElementById('quick-date');
+    const fromDate = document.getElementById('from-date');
+    const toDate = document.getElementById('to-date');
+    const searchInput = document.getElementById('search');
+    const sortSelect = document.getElementById('sort');
+    const darkToggle = document.getElementById('dark-toggle');
+
+    // Chart
+    const ctx = document.getElementById('overview-chart').getContext('2d');
+    let chart;
+
+    // State
+    let entries = []; let editId = null; let filter = 'all';
+
+    function uid(){return 'id-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,7)}
+
+    function load(){try{const r=localStorage.getItem(STORAGE_KEY); entries=r?JSON.parse(r):[]; storageStatus.textContent='available'}catch(e){entries=[]; storageStatus.textContent='unavailable'}}
+    function save(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(entries));storageStatus.textContent='saved'}catch(e){storageStatus.textContent='failed'}}
+
+    function addEntry(d,a,t,c,when){entries.unshift({id:uid(),description:d,amount:+parseFloat(a).toFixed(2),type:t,category:c||'',createdAt:when||new Date().toISOString()});save();render()}
+    function updateEntry(id,d,a,t,c){const i=entries.findIndex(x=>x.id===id);if(i>-1){entries[i].description=d;entries[i].amount=+parseFloat(a).toFixed(2);entries[i].type=t;entries[i].category=c;entries[i].updatedAt=new Date().toISOString();save();render()}}
+    function deleteEntry(id){entries=entries.filter(e=>e.id!==id);save();render()}
+    function startEdit(id){const e=entries.find(x=>x.id===id);if(!e)return; editId=id; descInput.value=e.description; amountInput.value=Math.abs(e.amount); categoryInput.value=e.category; document.querySelectorAll('input[name="type"]').forEach(r=>r.checked=r.value===e.type); submitBtn.textContent='Update Entry'}
+    function cancelEdit(){editId=null; submitBtn.textContent='Add Entry'; document.getElementById('entry-form').reset()}
+
+    function formatCurrency(v){if(isNaN(v))return '₹0.00';return '₹'+Number(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}
+
+    function applyFilters(list){ // type, date range, search
+      let out = list.slice();
+      // type
+      if(filter!=='all') out = out.filter(x=>x.type===filter);
+      // quick date
+      const q = quickDate.value;
+      if(q === '30' || q === '365'){
+        const days = Number(q); const cutoff = Date.now() - days*24*60*60*1000; out = out.filter(x=>new Date(x.createdAt).getTime() >= cutoff)
+      } else if(q === 'this-month'){
+        const now = new Date(); const start = new Date(now.getFullYear(), now.getMonth(), 1).getTime(); out = out.filter(x=>new Date(x.createdAt).getTime() >= start)
+      }
+      // custom range
+      if(fromDate.value){ const f = new Date(fromDate.value); out = out.filter(x=>new Date(x.createdAt) >= f) }
+      if(toDate.value){ const t = new Date(toDate.value); t.setHours(23,59,59,999); out = out.filter(x=>new Date(x.createdAt) <= t) }
+      // search
+      const qstr = searchInput.value.trim().toLowerCase(); if(qstr){ out = out.filter(x=> (x.description||'').toLowerCase().includes(qstr) || (x.category||'').toLowerCase().includes(qstr)) }
+      // sort
+      const s = sortSelect.value;
+      if(s==='newest') out.sort((a,b)=> new Date(b.createdAt) - new Date(a.createdAt));
+      else if(s==='oldest') out.sort((a,b)=> new Date(a.createdAt) - new Date(b.createdAt));
+      else if(s==='amount-high') out.sort((a,b)=> b.amount - a.amount);
+      else if(s==='amount-low') out.sort((a,b)=> a.amount - b.amount);
+      return out;
+    }
+
+    function renderChart(sumIncome, sumExpense){ const labels = ['Income','Expense']; const data = {labels, datasets:[{label:'Amount',data:[sumIncome,sumExpense],backgroundColor:['rgba(34,197,94,0.6)','rgba(239,68,68,0.6)'],borderWidth:0}]}; if(chart) chart.destroy(); chart = new Chart(ctx,{type:'bar',data, options:{responsive:true, plugins:{legend:{display:false}}}}) }
+
+    function render(){ const totalIncome = entries.filter(e=>e.type==='income').reduce((s,e)=>s+e.amount,0); const totalExpense = entries.filter(e=>e.type==='expense').reduce((s,e)=>s+e.amount,0); const net = totalIncome - totalExpense; totalIncomeEl.textContent=formatCurrency(totalIncome); totalExpenseEl.textContent=formatCurrency(totalExpense); netBalanceEl.textContent=formatCurrency(net);
+      const shown = applyFilters(entries);
+      countEl.textContent = shown.length;
+      renderChart(totalIncome, totalExpense);
+      // table
+      tableBody.innerHTML=''; if(shown.length===0){ const tr=document.createElement('tr'); tr.innerHTML='<td colspan="6" class="p-3 text-sm text-slate-500">No entries</td>'; tableBody.appendChild(tr); return }
+      shown.forEach(e=>{ const tr=document.createElement('tr'); tr.className='border-t'; const when = new Date(e.createdAt).toLocaleString(); const desc = e.description || ''; const cat = e.category || ''; const type = e.type; const amt = (type==='expense'?'- ':'+ ')+formatCurrency(e.amount); tr.innerHTML = `<td class="p-2 align-top text-xs">${when}</td><td class="p-2 align-top">${desc}</td><td class="p-2 align-top">${cat}</td><td class="p-2 align-top">${type}</td><td class="p-2 text-right align-top font-semibold">${amt}</td><td class="p-2 align-top"><div class="flex gap-2"><button class="edit px-2 py-1 text-sm border rounded" data-id="${e.id}">Edit</button><button class="del px-2 py-1 text-sm bg-red-600 text-white rounded" data-id="${e.id}">Delete</button></div></td>`; tableBody.appendChild(tr) });
+      // attach actions
+      document.querySelectorAll('.edit').forEach(btn=> btn.addEventListener('click', ()=> startEdit(btn.dataset.id)));
+      document.querySelectorAll('.del').forEach(btn=> btn.addEventListener('click', ()=>{ if(confirm('Delete?')) deleteEntry(btn.dataset.id) }));
+    }
+
+    // CSV helpers
+    function exportCSV(){ const rows = [['id','description','amount','type','category','createdAt']]; entries.slice().reverse().forEach(e=> rows.push([e.id,`"${e.description.replace(/"/g,'""')}"`,e.amount,e.type,`"${(e.category||'').replace(/"/g,'""')}"`,e.createdAt])); const csv = rows.map(r=> r.join(',')).join('\n'); const blob = new Blob([csv],{type:'text/csv;charset=utf-8;'}); const url = URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download='iec_export.csv'; a.click(); URL.revokeObjectURL(url) }
+
+    function importCSV(file){ const reader = new FileReader(); reader.onload = (e)=>{ const txt = e.target.result; const lines = txt.split(/\r?\n/).filter(Boolean); const parsed = []; for(let i=1;i<lines.length;i++){ const line = lines[i]; // naive CSV parse for common cases
+        const cols = line.split(','); if(cols.length<6) continue; const id = cols[0]; const description = cols[1].replace(/^"|"$/g,'').replace(/""/g,'"'); const amount = parseFloat(cols[2]); const type = cols[3]; const category = cols[4].replace(/^"|"$/g,'').replace(/""/g,'"'); const createdAt = cols[5]; parsed.push({id,description,amount,type,category,createdAt}) }
+      // merge but avoid dup ids
+      parsed.forEach(p=>{ if(!entries.some(e=>e.id===p.id)) entries.unshift(p) }); save(); render(); }
+      reader.readAsText(file)
+    }
+
+    // Events
+    submitBtn.addEventListener('click', ()=>{ const d = descInput.value.trim(); const a = amountInput.value; const c = categoryInput.value.trim(); const t = document.querySelector('input[name="type"]:checked').value; if(!d||!a) return alert('Provide description and amount'); if(editId){ updateEntry(editId,d,a,t,c); cancelEdit() } else { addEntry(d,a,t,c); document.getElementById('entry-form').reset() } })
+    resetBtn.addEventListener('click', ()=>{ cancelEdit(); document.getElementById('entry-form').reset() })
+    exportBtn.addEventListener('click', exportCSV)
+    csvInput.addEventListener('change', (e)=>{ const f = e.target.files[0]; if(f) importCSV(f); e.target.value=null })
+
+    filterRadios.forEach(r=> r.addEventListener('change', ()=>{ filter = document.querySelector('input[name="filter"]:checked').value; render() }))
+    quickDate.addEventListener('change', render); fromDate.addEventListener('change', render); toDate.addEventListener('change', render); searchInput.addEventListener('input', render); sortSelect.addEventListener('change', render);
+
+    // Dark mode
+    darkToggle.addEventListener('change', ()=>{ if(darkToggle.checked){ document.documentElement.classList.add('dark'); document.body.classList.replace('bg-slate-100','bg-slate-900'); document.body.classList.replace('text-slate-900','text-slate-100') } else { document.documentElement.classList.remove('dark'); document.body.classList.replace('bg-slate-900','bg-slate-100'); document.body.classList.replace('text-slate-100','text-slate-900') } })
+
+    // Init chart with empty data
+    function initChart(){ chart = new Chart(ctx, { type:'bar', data:{ labels:['Income','Expense'], datasets:[{ label:'Amount', data:[0,0], backgroundColor:['rgba(34,197,94,0.6)','rgba(239,68,68,0.6)'] }] }, options:{ responsive:true, plugins:{legend:{display:false}} } }) }
+
+    // load and render
+    load(); initChart(); render(); window.iec_extended={entries,addEntry,updateEntry,deleteEntry,render,save}
+  </script>
+</body>
+</html>
